@@ -1,0 +1,46 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Enter / leave the BootWeb recovery console on ZTE F7615MV30.
+#   zte-boot bootweb && reboot   -> next boot starts the Web recovery console
+#   zte-boot owrt     && reboot   -> next boot starts OpenWrt normally
+#
+# The state page lives at 0x260000 inside the "u-boot" partition.  Two
+# pre-generated 2 KiB pages are shipped in /usr/share/bootweb/; writing one
+# only changes zxbw_state.mode, no MAC/SN data is touched.
+
+set -e
+DEV=/dev/mtd0
+OFF=0x260000
+DIR=/usr/share/bootweb
+
+case "${1:-status}" in
+  bootweb)
+    img="$DIR/state-bootweb.bin"
+    label="BootWeb 恢复台"
+    ;;
+  owrt|openwrt)
+    img="$DIR/state-owrt.bin"
+    label="OpenWrt"
+    ;;
+  status)
+    if [ -f "$DIR/state-bootweb.bin" ]; then
+      echo "zte-boot: installed. Use 'zte-boot bootweb && reboot' to enter recovery."
+      exit 0
+    fi
+    echo "zte-boot: not installed (missing $DIR/state-*.bin)"
+    exit 1
+    ;;
+  *)
+    echo "Usage: zte-boot {bootweb|owrt|status}" >&2
+    exit 2
+    ;;
+esac
+
+if [ ! -f "$img" ]; then
+  echo "zte-boot: missing $img" >&2
+  exit 1
+fi
+
+flash_erase "$DEV" "$OFF" 1
+nandwrite -s "$OFF" -p "$DEV" "$img"
+echo "zte-boot: next boot -> $label. Run 'reboot' now."
