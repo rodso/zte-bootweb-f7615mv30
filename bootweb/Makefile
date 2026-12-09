@@ -17,7 +17,11 @@ LINUX_CC ?= $(CC)
 CFLAGS := -Os -ffreestanding -fno-builtin -fno-stack-protector -fno-pic -fno-pie \
 	-mstrict-align -mgeneral-regs-only -ffixed-x18 -Wall -Wextra -Werror \
 	$(BOARD_CFLAGS)
-LDFLAGS := -nostdlib -static -Wl,--no-warn-rwx-segments -T bootweb.ld
+# NOTE: do not pass -Wl,--no-warn-rwx-segments here.  That option needs
+# binutils >= 2.39 while ubuntu-22.04 ships 2.38, and ld rejects unknown
+# options outright.  The RWX notice is only a warning and -Werror applies
+# to the compiler, not to ld.
+LDFLAGS := -nostdlib -static -T bootweb.ld
 
 SRCS_C := hw.c ubi_flash.c eth_httpd.c main.c
 OBJS := start.o $(SRCS_C:.c=.o)
