@@ -934,7 +934,11 @@ static int tar_ends_with(const char *name, const char *suffix)
 	return bw_strcmp(name + nl - sl, suffix) == 0;
 }
 
-static int build_ubi_from_sysupgrade(const uint8_t *tar, size_t tar_len,
+/* Legacy UBI synthesis helpers.  On BOARD_F7615MV30 the kernel lives in a
+ * raw mtd partition and mtd8_flash_image() takes the f7615mv30_* path, so
+ * these are compiled but unreferenced.  Keep the bodies (they reference the
+ * shared UBI helpers below) and just silence -Werror=unused-function. */
+static __attribute__((unused)) int build_ubi_from_sysupgrade(const uint8_t *tar, size_t tar_len,
 				     uint8_t *out_ubi, size_t *out_len,
 				     char *msg_buf, size_t msg_sz)
 {
@@ -1125,7 +1129,7 @@ int ubi_rebuild_partition(char *msg_buf, size_t msg_sz)
 	return 0;
 }
 
-static int flash_raw_ubi_to_part(const uint8_t *ubi, size_t ubi_len,
+static __attribute__((unused)) int flash_raw_ubi_to_part(const uint8_t *ubi, size_t ubi_len,
 				 char *msg_buf, size_t msg_sz)
 {
 	static uint8_t pg[NAND_PAGE_SIZE];

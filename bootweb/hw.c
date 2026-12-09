@@ -768,6 +768,7 @@ int nand_write_page(uint32_t block, uint32_t page, const uint8_t *buf)
 	return 0;
 }
 
+#if !defined(BOARD_F7615MV30)
 static const struct mtd_info_entry g_mtd_table_f7610u[13] = {
 	{ "bootrom",        0x0000000U, 0x0020000U },
 	{ "u-boot",         0x0020000U, 0x00e0000U },
@@ -799,6 +800,7 @@ static const struct mtd_info_entry g_mtd_table_f7610m0[12] = {
 	{ "plugin_data",    0xbe80000U, 0x4180000U },
 };
 
+#else  /* BOARD_F7615MV30 */
 static const struct mtd_info_entry g_mtd_table_f7615mv30[5] = {
 	{ "u-boot",         0x0000000U, 0x0300000U },
 	{ "others",         0x0300000U, 0x0200000U },
@@ -806,6 +808,7 @@ static const struct mtd_info_entry g_mtd_table_f7615mv30[5] = {
 	{ "kernel",         0x0700000U, 0x1000000U },
 	{ "ubi",            0x1700000U, 0xe900000U },
 };
+#endif /* !BOARD_F7615MV30 */
 
 int hw_is_f7610m0(void)
 {
