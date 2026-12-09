@@ -73,6 +73,60 @@ make -C bootweb clean all BOARD=f7615mv30 CROSS_COMPILE=aarch64-linux-gnu-
 校验：`bootweb.uImage` 为 Legacy uImage，load/entry = 0x8f000000，
 ARM64 Standalone，镜像名 `F7615MV30 BootWeb`，头/数据 CRC32 均有效。
 
+**CI 已通过**（`rodso/zte-bootweb-f7615mv30` run `48329690234`，commit `10e099d`）：
+
+| 项 | 值 |
+|---|---|
+| 总大小 / payload | 46844 B / 46780 B |
+| sha256 | `b6d4f716cdd45666458fdac1f41f020c18530f3738cce40a8c62da5f2f9389f5` |
+| header CRC / data CRC | `fdf15452` / `df05c001` |
+| load / entry | `0x8f000000` |
+| os / arch / type / comp | 17 / 22 / 1 / 0 |
+
+产物已放在 `F:/code/F7615/dist/f7615mv30-bootweb/`。注意 `all` 目标在
+`BOARD=f7615mv30` 下**只编译 bootweb.uImage**：ZX279131 的
+`ctl/zx_bootweb_ctl` 分区布局是硬编码的，对本板无用，本板用 `zte-boot`。
+
+## 现场实测发现（2026-12-09）
+
+在设备 `192.168.0.250` 上做只读 dry-run 时确认了两件必须处理的事：
+
+1. **mtd0 原本是只读的**：`mtdinfo /dev/mtd0` 显示
+   `Device is writable: false`，`/sys/class/mtd/mtd0/flags = 0x0`。
+   原 DTS 的 `u-boot` 分区带 `read-only`，`flash_erase` / `nandwrite`
+   会直接 EPERM。已推送 ZWRT 提交 `f0fc774` 去掉该属性（**只改 u-boot
+   一个分区**，others / parameter tags 仍只读），必须刷入新固件后安装器
+   才能写入。
+
+2. **设备当前 U-Boot env 的 bootcmd 是坏的**：实际存的是
+   ```
+   bootcmd="ping 192.168.0.205
+   ```
+   带前导引号、被截断，没有 `mtd read kernel; bootm ...`。应是之前用串口
+   设置 2.5G 所需的 ping 前置时引号/分号处理出错。**也就是说设备目前不能
+   冷启动**，重启会停在 U-Boot 提示符；现在跑的 Linux 是那次手动启动后
+   一直没重启。安装器生成的 `bw-env.bin` 会把它换成完整 bootcmd，
+   因此装 BootWeb 的同时也修复了冷启动。
+
+### 建议操作顺序（顺序不能颠倒）
+
+刷固件必然重启，而重启会立刻暴露坏 bootcmd，所以先修引导再刷机：
+
+1. 等带可写 mtd0 的新固件构建完成（`ZWRT F7615MV30 full build`）。
+2. 通过 TTL 串口进 U-Boot（重启后因 bootcmd 损坏本就会停在提示符），
+   用 TFTP 把 `bw-env-bootfix-only.bin` 写到 `0x280000`：
+   ```
+   tftp 0x82000000 bw-env-bootfix-only.bin
+   nand erase 0x280000 0x20000
+   nand write 0x82000000 0x280000 0x20000
+   ```
+   这个 env 只把 bootcmd 修成正常值（不含 BootWeb、不加 `.flags`），
+   专门用来**先让设备恢复正常冷启动**。不建议在串口里直接敲带引号和
+   分号的长 `setenv`——当前这个坏 bootcmd 就是那样来的。
+3. `sysupgrade` 刷入新固件，重启后应能自行进入 Linux。
+4. 跑 `install_f7615mv30.py --apply` 装 BootWeb（此时再写一次完整 env）。
+5. 保留 TTL 串口与 mtd0 备份，验证 `http://192.168.0.250/` 后再撤。
+
 ## 安装（在电脑上运行，通过 SSH）
 
 前置条件：设备已刷入带 **u-boot 分区可写** 的固件（DTS 去掉 `read-only`），
@@ -101,12 +155,17 @@ ssh root@192.168.0.250 reboot
 
 ```
 ping 192.168.0.205;
-nand read 0x8e000000 0x200000 0x40000; bootm 0x8e000000;
+nand read 0x8f000000 0x200000 0x40000; bootm 0x8f000000;
 mtd read kernel 0x88000000; bootm 0x88000000#config-1
 ```
 
+`0x8f000000` 必须等于 uImage 的 load/entry 地址：裸机程序链接在
+`0x8f000000`（`bootweb.ld`），是位置相关的，U-Boot standalone 不会替它重定位。
+
 **回滚**：`python3 tools/install_f7615mv30.py --restore backups/mtd0_u-boot_xxx.bin --apply`
-或用 TTL 串口打断到 U-Boot 后 `setenv bootcmd 'mtd read kernel 0x88000000; bootm 0x88000000#config-1'; saveenv`。
+（推荐，直接整块写回 mtd0）。注意 `.flags=bootcmd:sr` 中的 `r` 会阻止 U-Boot
+`setenv bootcmd` 修改该变量，所以在 U-Boot 里回滚要先用
+`setenv .flags` 清掉标志，或直接用上面的 `--restore`。
 
 ## 使用
 

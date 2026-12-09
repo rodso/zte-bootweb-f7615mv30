@@ -40,8 +40,8 @@ ERASE_BLOCKS = 5                # blocks 16,17,18,19,20
 
 BOOTCMD = (
     "ping 192.168.0.205; "
-    "nand read 0x8e000000 0x200000 0x40000; "
-    "bootm 0x8e000000; "
+    "nand read 0x8f000000 0x200000 0x40000; "
+    "bootm 0x8f000000; "
     "mtd read kernel 0x88000000; "
     "bootm 0x88000000#config-1"
 )
