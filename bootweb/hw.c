@@ -32,6 +32,41 @@ int bw_memcmp(const void *a, const void *b, size_t n)
 	return 0;
 }
 
+/*
+ * Freestanding libc stubs.  Even with -fno-builtin, GCC -Os can synthesise
+ * calls to memcpy()/memset() for aggregate copies and array initialisers
+ * (e.g. the SHA1 state[5] constant).  -nostdlib means nothing provides
+ * them, so supply thin wrappers around the bw_* primitives above.
+ */
+void *memcpy(void *dst, const void *src, size_t n)
+{
+	return bw_memcpy(dst, src, n);
+}
+
+void *memset(void *s, int c, size_t n)
+{
+	return bw_memset(s, c, n);
+}
+
+void *memmove(void *dst, const void *src, size_t n)
+{
+	uint8_t *d = (uint8_t *)dst;
+	const uint8_t *s = (const uint8_t *)src;
+
+	if (d == s || n == 0)
+		return dst;
+	if (d < s) {
+		while (n--)
+			*d++ = *s++;
+	} else {
+		d += n;
+		s += n;
+		while (n--)
+			*--d = *--s;
+	}
+	return dst;
+}
+
 size_t bw_strlen(const char *s)
 {
 	size_t n = 0;
