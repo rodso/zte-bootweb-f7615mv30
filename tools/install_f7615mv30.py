@@ -73,6 +73,12 @@ def scp(host, local, remote, check=True):
 
 
 def parse_env(blk):
+    """Return [(key_bytes, value_bytes), ...] or None on CRC mismatch.
+
+    Keep keys and values as raw bytes: a U-Boot env block is a byte stream,
+    and a lossy text codec would corrupt any non-UTF-8 byte in bootargs /
+    mtdparts / versioninfo.
+    """
     if len(blk) < ENV_SIZE:
         return None
     crc = struct.unpack("<I", blk[:4])[0]
@@ -84,21 +90,29 @@ def parse_env(blk):
     for item in body.split(b"\x00"):
         if b"=" in item:
             k, v = item.split(b"=", 1)
-            kvs.append((k.decode(errors="replace"),
-                        v.decode(errors="replace")))
+            kvs.append((k, v))
     return kvs
 
 
 def build_env(kvs):
+    """Serialise [(key, value)] bytes into a U-Boot env block.
+
+    Format: CRC32(LE) + "k=v\\0" * N + "\\0" + 0xFF padding.  The NUL
+    separator after EVERY variable is mandatory - merely advancing the
+    offset over the 0xFF padding concatenates all variables into one
+    string and silently bricks the env on the next boot.
+    """
     buf = bytearray(b"\xff" * ENV_SIZE)
     off = 4
     for k, v in kvs:
-        raw = f"{k}={v}".encode("utf-8")
+        raw = k + b"=" + v
         if off + len(raw) + 2 >= ENV_SIZE:
             raise RuntimeError("U-Boot env overflow")
         buf[off:off + len(raw)] = raw
-        off += len(raw) + 1
-    buf[off] = 0
+        off += len(raw)
+        buf[off] = 0            # NUL separator
+        off += 1
+    buf[off] = 0                # second NUL terminates the list
     struct.pack_into("<I", buf, 0,
                      zlib.crc32(buf[4:ENV_SIZE]) & 0xFFFFFFFF)
     return bytes(buf)
@@ -106,14 +120,15 @@ def build_env(kvs):
 
 def patched_env(kvs):
     d = dict(kvs)
-    d["bootcmd"] = BOOTCMD
-    d["bootdelay"] = "1"
-    d[".flags"] = "bootcmd:sr"
+    d[b"bootcmd"] = BOOTCMD.encode("utf-8")
+    d[b"bootdelay"] = b"1"
+    d[b".flags"] = b"bootcmd:sr"
     # Preserve everything else (ethact, ipaddr, serverip, mtdparts, ...).
     # `.flags` MUST come after `bootcmd` for U-Boot env_import().
-    out = [(k, v) for k, v in d.items() if k not in ("bootcmd", ".flags")]
-    out.append(("bootcmd", d["bootcmd"]))
-    out.append((".flags", d[".flags"]))
+    out = [(k, v) for k, v in d.items()
+           if k not in (b"bootcmd", b".flags")]
+    out.append((b"bootcmd", d[b"bootcmd"]))
+    out.append((b".flags", d[b".flags"]))
     return out
 
 
@@ -190,7 +205,7 @@ def main():
     if kvs is None:
         raise RuntimeError("Cannot find a valid U-Boot env block (CRC mismatch)")
     print(f"[OK] env block parsed ({len(kvs)} keys), bootcmd currently:")
-    print("     ", dict(kvs).get("bootcmd", "<none>"))
+    print("     ", dict(kvs).get(b"bootcmd", b"<none>").decode(errors="replace"))
 
     img = open(args.image, "rb").read()
     if len(img) < 128 or len(img) > IMG_MAX:
