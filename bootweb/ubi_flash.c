@@ -17,8 +17,13 @@
 #define FDT_NOP			4U
 #define FDT_END			9U
 
+/* These two are supplied by board_f7615mv30.h on the F7615MV30 build;
+ * defining them again here would be a (textually different) redefinition
+ * and -Werror turns that into a hard error. */
+#if !defined(BOARD_F7615MV30)
 #define UBI_PART_FRONT_BLKS	MTD8_K2_NR_BLKS /* 384 (legacy mtd8 range) */
 #define UBI_PART_MIN_GOOD	1500U
+#endif
 
 static int find_state_block(uint32_t *blk_out)
 {

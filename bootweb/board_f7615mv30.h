@@ -85,7 +85,12 @@
 
 #define UBI_PART_START_BLK	184U	/* 0x1700000 */
 #define UBI_PART_NR_BLKS	1864U	/* 233 MiB, blocks 184..2047 */
-#define UBI_PART_FRONT_BLKS	0U
+/* There is no legacy "kernel2 front area" on this board.  Pick a value
+ * strictly inside the partition range (not 0, not NR_BLKS) so the shared
+ * `i < UBI_PART_FRONT_BLKS` test in the (unreachable) legacy status
+ * scanner stays an ordinary comparison and cannot trip
+ * -Werror=type-limits. */
+#define UBI_PART_FRONT_BLKS	(UBI_PART_NR_BLKS / 2U)
 #define UBI_PART_MIN_GOOD	1500U
 #define UBI_DEFAULT_SEQ		0x5a584257U
 
