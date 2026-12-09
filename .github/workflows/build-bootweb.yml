@@ -35,7 +35,7 @@ jobs:
           d = open("bootweb/bootweb.uImage", "rb").read()
           assert len(d) > 4096, "uImage too small"
           (magic, hcrc, ts, size, load, ep, dcrc, os_, arch, typ, comp) = \
-              struct.unpack(">IIIIIIIIBBB", d[:39])
+              struct.unpack(">IIIIIIIBBBB", d[:32])
           print("size   =", len(d))
           print("magic  = %08x" % magic)
           print("load   = %08x  ep = %08x" % (load, ep))
@@ -56,8 +56,6 @@ jobs:
           path: |
             bootweb/bootweb.uImage
             bootweb/bootweb.bin
-            bootweb/ctl/zx_bootweb_ctl
-            bootweb/ctl/zx_bootweb_ctl_ponwrt
             tools/zte-boot
             tools/install_f7615mv30.py
           if-no-files-found: error

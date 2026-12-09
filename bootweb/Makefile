@@ -4,9 +4,13 @@ BOARD ?= f7610u
 ifeq ($(BOARD),f7615mv30)
 BOARD_CFLAGS := -DBOARD_F7615MV30
 UIMAGE_NAME  := F7615MV30 BootWeb
+# zx_bootweb_ctl is hardcoded to the ZX279131 partition layout and needs a
+# full cross libc; F7615MV30 uses tools/zte-boot instead, so don't build it.
+ALL_TARGETS  := bootweb.uImage
 else
 BOARD_CFLAGS :=
 UIMAGE_NAME  := F7610U BootWeb
+ALL_TARGETS  := bootweb.uImage ctl/zx_bootweb_ctl ctl/zx_bootweb_ctl_ponwrt
 endif
 ifeq ($(origin CC),default)
 CC := $(CROSS_COMPILE)gcc
@@ -26,7 +30,7 @@ LDFLAGS := -nostdlib -static -T bootweb.ld
 SRCS_C := hw.c ubi_flash.c eth_httpd.c main.c
 OBJS := start.o $(SRCS_C:.c=.o)
 
-all: bootweb.uImage ctl/zx_bootweb_ctl ctl/zx_bootweb_ctl_ponwrt
+all: $(ALL_TARGETS)
 
 %.o: %.c hw.h webui.h
 	$(CC) $(CFLAGS) -c $< -o $@
