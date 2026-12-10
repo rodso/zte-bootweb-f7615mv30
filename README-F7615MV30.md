@@ -31,7 +31,7 @@ SPIFC / UART0 / GPIO / CRC / SHA1、`eth_httpd.c` 的 PP / Switch / MDIO 驱动�
 | UBI 卷 | kernel + rootfs + rootfs_data | **rootfs + rootfs_data**（233 MiB） |
 | SPI-NAND | Winbond/HYF，OOB 64 | skyhigh，OOB **128** |
 | 恢复台 IP | 192.168.1.1 + DHCP 下发 192.168.1.100 | **192.168.0.250，DHCP 关闭** |
-| 进入方式 | 物理按键 / zte-boot | **zte-boot**（无已测量按键 GPIO） |
+| 进入方式 | 物理按键 / zte-boot | **Reset / WPS 按键（实测）或 zte-boot** |
 | 2.5G lan1 | — | 由 **U-Boot `ping`** 初始化 RTL8226，内核用 fixed-link |
 
 ## 硬约束（务必遵守）
@@ -207,9 +207,29 @@ U-Boot 的 ping 只发一轮、失败即返回；bootcmd 用 `;` 分隔，ping �
 
 ## 使用
 
+### 物理按键进入恢复台（2026-12-10 实测）
+
+在**开机的前 3 秒内**按住下列任一按键即可进入恢复台，松开则正常引导 OpenWrt：
+
+| 按键 | GPIO | 全局编号 | 有效电平 | 位置 |
+|---|---|---|---|---|
+| **Reset** | gpio0.0 | 512 | 低 | 机身侧面的孔内复位键（卡针/笔尖长按） |
+| **WPS** | gpio1.14 | 542 | 低 | 面板 WPS 键 |
+
+实现要点：
+
+- `gpio_init()` 打开 LSP0 GPIO 时钟并把这两个脚设为输入；按键检测在 `bootweb_main`
+  的 3 秒窗口内轮询，持续按约 500 ms 才判定有效（防抖）。
+- `recovery_button_pressed()` 返回按下的 GPIO 编号，**没有按键返回 -1**——不能用
+  0 表示"无按键"，因为 Reset 本身就是 gpio0.0 = 0，否则复位键永远读不到。
+- 前面板 LED 是 16 位移位寄存器（gpio1.7/1.10/1.11，未实测），裸机不驱动，
+  所以按键窗口没有 LED 闪烁提示，以串口输出为准。
+- 这种方式**不改 U-Boot env / state**，一次有效、按一次进一次；冷启动若不按键
+  完全走原来的 `bootcmd`（ping → bootweb → kernel），不影响 2.5G outerphy 初始化。
+
 | 动作 | 命令 / 位置 |
 |---|---|
-| 进入恢复台 | `zte-boot bootweb && reboot` |
+| 进入恢复台 | 开机 3 秒内按住 Reset 或 WPS；或 `zte-boot bootweb && reboot` |
 | 回到 OpenWrt | `zte-boot owrt && reboot`（恢复台里点「立即重启设备」也会自动复位 state） |
 | 打开恢复台 | 浏览器 `http://192.168.0.250/`（本机 192.168.0.205 静态，无需改网络） |
 | 刷固件 | 上传 `*-squashfs-sysupgrade.bin`；会拆出 `/kernel` 写 kernel 分区、`/root` 合成 UBI 写 ubi 分区 |
@@ -218,7 +238,8 @@ U-Boot 的 ping 只发一轮、失败即返回；bootcmd 用 `;` 分隔，ping �
 
 ## 已知限制
 
-- 无物理按键进入方式（F7615MV30 的 OEM DTB 没有可测量的按键 GPIO），用 `zte-boot`。
+- 物理按键进入需要**在开机 3 秒内按住** Reset（孔内按键）或 WPS；错过窗口请用 `zte-boot bootweb && reboot`。
+- 前面板 LED 是 16 位移位寄存器（未实测驱动），BootWeb 不点亮任何 LED，按键检测不依赖 LED。
 - 恢复台不提供 DHCP，电脑请保持/设置 192.168.0.x 静态地址。
 - 恢复台只在 1GbE 口可用；2.5G lan1 由 U-Boot 初始化，冷启动的 `ping` 不能删（见「关于 bootcmd 里的 ping」）。
 - 「重建 UBI」在本板上无意义（本来就是 233 MiB 单一 UBI 分区），保留但一般无需点击。
