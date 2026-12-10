@@ -19,13 +19,14 @@
 ARP/ICMP/DHCP/TCP/HTTP 协议栈，插上网线就能用浏览器备份分区、刷固件、自升级。
 
 **本 fork 新增的 F7615MV30 移植版**：把同一套裸机程序搬到 `ZX279133`，
-适配 5 分区 OpenWrt 布局、新的 U-Boot env 偏移、raw kernel + rootfs-only UBI 刷机逻辑，
-并把恢复台地址改成 `192.168.0.250`、**关闭 DHCP**（避免污染局域网 DNS/网关）。
+适配 5 分区 OpenWrt 布局、新的 U-Boot env 偏移、raw kernel + rootfs-only UBI 刷机逻辑。
+恢复台遵循上游惯例 **`192.168.1.1` + DHCP**（开箱即用，任何环境插网线自动获取 IP 即可）；
+另提供一个 `BENCH=1` 编译档位（`192.168.0.250` / 无 DHCP），仅供本机开发台调试，不发布。
 
 | 板型 | 主控 | 编译参数 | 恢复台 | 说明文档 |
 | --- | --- | --- | --- | --- |
 | F7610U / F4610U / F7610M0 | ZX279131 | `BOARD=f7610u`（默认） | `192.168.1.1`，带 DHCP | [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md) |
-| **F7615MV30** | **ZX279133** | **`BOARD=f7615mv30`** | **`192.168.0.250`，无 DHCP** | **[README-F7615MV30.md](README-F7615MV30.md)** |
+| **F7615MV30** | **ZX279133** | **`BOARD=f7615mv30`** | **通用版 `192.168.1.1` + DHCP**（bench 版 `192.168.0.250` 无 DHCP，本机专用） | **[README-F7615MV30.md](README-F7615MV30.md)** |
 
 ## ⚠️ 动手之前必读
 
@@ -45,7 +46,9 @@ ARP/ICMP/DHCP/TCP/HTTP 协议栈，插上网线就能用浏览器备份分区、
 # 1) 编译（Ubuntu / Debian；也可用仓库自带 GitHub Actions）
 sudo apt install -y build-essential gcc-aarch64-linux-gnu python3
 make -C bootweb clean all BOARD=f7615mv30 CROSS_COMPILE=aarch64-linux-gnu-
-#   产物：bootweb/bootweb.uImage（Legacy uImage，load/entry 0x8f000000）
+#   产物：bootweb/bootweb.uImage（通用版，192.168.1.1 + DHCP）
+#   本机 bench 调试改用：make ... BOARD=f7615mv30 BENCH=1（192.168.0.250 / 无 DHCP）
+#   Legacy uImage，load/entry 0x8f000000
 
 # 2) 先干跑：只备份、只生成文件，不写设备
 python3 tools/install_f7615mv30.py --image bootweb/bootweb.uImage
@@ -58,7 +61,8 @@ ssh root@<device> 'zte-boot bootweb && reboot'   # 进恢复台
 ssh root@<device> 'zte-boot owrt && reboot'      # 回 OpenWrt
 ```
 
-恢复台：`http://192.168.0.250/`，电脑需设 `192.168.0.x` 静态地址（**无 DHCP**），
+恢复台：通用版 `http://192.168.1.1/`（电脑设 DHCP 自动获取，会得到 `192.168.1.100`；
+带 DHCP）或 bench 版 `http://192.168.0.250/`（本机调试，无 DHCP）。
 网线请插 **lan2 / lan3 / lan4（1GbE）**。
 
 > 2.5G `lan1` 由原厂 U-Boot 的私有 `outerphy` 通道初始化，裸机驱动够不到它；
@@ -134,9 +138,11 @@ boot partitions.
 The original targets (ZX279131: F7610U / F4610U / F7610M0, console at
 `192.168.1.1` with DHCP) are preserved. This fork adds a **ZX279133
 F7615MV30** board profile (`BOARD=f7615mv30`): OpenWrt 5-partition layout,
-U-Boot env at `0x280000`, raw `kernel` partition + rootfs-only UBI flashing,
-and a console at `192.168.0.250` **with DHCP disabled** so it cannot pollute
-the LAN's DNS/gateway.
+U-Boot env at `0x280000`, raw `kernel` partition + rootfs-only UBI flashing.
+The console follows the upstream convention: **`192.168.1.1` + DHCP** in the
+default (released) build, so anyone can plug in a PC on DHCP and open
+`http://192.168.1.1/`. A separate `BENCH=1` build uses `192.168.0.250` with
+DHCP off for the local developer bench only (never released).
 
 ```bash
 sudo apt install -y build-essential gcc-aarch64-linux-gnu python3

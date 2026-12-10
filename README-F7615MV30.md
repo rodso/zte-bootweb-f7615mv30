@@ -30,15 +30,31 @@ SPIFC / UART0 / GPIO / CRC / SHA1、`eth_httpd.c` 的 PP / Switch / MDIO 驱动�
 | 内核位置 | UBI 的 `kernel` 卷 | **kernel 裸分区 0x700000**，FIT，`bootm ...#config-1` |
 | UBI 卷 | kernel + rootfs + rootfs_data | **rootfs + rootfs_data**（233 MiB） |
 | SPI-NAND | Winbond/HYF，OOB 64 | skyhigh，OOB **128** |
-| 恢复台 IP | 192.168.1.1 + DHCP 下发 192.168.1.100 | **192.168.0.250，DHCP 关闭** |
+| 恢复台 IP | 192.168.1.1 + DHCP 下发 192.168.1.100 | **通用版 192.168.1.1 + DHCP；bench 版 192.168.0.250 无 DHCP** |
 | 进入方式 | 物理按键 / zte-boot | **Reset / WPS 按键（实测）或 zte-boot** |
 | 2.5G lan1 | — | 由 **U-Boot `ping`** 初始化 RTL8226，内核用 fixed-link |
 
+## 两种编译档位（重要）
+
+恢复台地址在**编译期**选择，源码同一份、只换一个宏：
+
+| 档位 | 构建命令 | 恢复台 | DHCP | 用途 |
+|---|---|---|---|---|
+| **通用版（默认/发布）** | `make BOARD=f7615mv30` | `192.168.1.1` | 开，下发 `192.168.1.100` | **给别人用、独立使用、Release 资产**。电脑设自动获取即可 |
+| **bench 版（本机专用）** | `make BOARD=f7615mv30 BENCH=1` | `192.168.0.250` | 关 | **仅本机开发台**：电脑固定 `192.168.0.205`，绝不改网络 |
+
+- 通用版遵循 ZTE-BootWeb 上游惯例（`192.168.1.1` + DHCP）：任何人插上网线、
+  电脑自动获取 IP，浏览器打开 `http://192.168.1.1/` 即可进恢复台。
+- bench 版只是本机调试的历史配置，**不要发布、不要给别人**。
+- CI 同时产出 `bootweb-generic.uImage`（发布用）和 `bootweb-bench.uImage`（本机用）。
+- Release 里的 `bootweb.uImage` 是**通用版**。
+
 ## 硬约束（务必遵守）
 
-- **本机 IP 固定 192.168.0.205，绝不能改**；设备侧固定 192.168.0.250。
-- 恢复台因此改为 192.168.0.250，**不运行 DHCP**，不会污染局域网 DNS/网关。
-- 设备 dnsmasq / DHCP / DNS 保持关闭。
+- **本机 IP 固定 192.168.0.205，绝不能改**——因此本机测试时只能用 **bench 版**
+  （`192.168.0.250` / 无 DHCP），不会污染局域网 DNS/网关。
+- 通用版（含 DHCP）只在独立使用场景发布；本机不要刷通用版。
+- 设备 dnsmasq / DHCP / DNS 保持关闭（这是设备 OpenWrt 侧，与恢复台裸机 DHCP 无关）。
 - 恢复台请把网线插在 **lan2 / lan3 / lan4（1GbE）**：2.5G 的 RTL8226 走 U-Boot 私有
   outerphy 通道，裸机驱动够不到它。
 
@@ -67,21 +83,30 @@ git push    # 或手动 workflow_dispatch
 
 # 本地（Ubuntu）
 sudo apt install -y build-essential gcc-aarch64-linux-gnu python3
+# 通用版（发布用，192.168.1.1 + DHCP）
 make -C bootweb clean all BOARD=f7615mv30 CROSS_COMPILE=aarch64-linux-gnu-
+# bench 版（本机专用，192.168.0.250 无 DHCP）
+make -C bootweb clean all BOARD=f7615mv30 BENCH=1 CROSS_COMPILE=aarch64-linux-gnu-
 ```
 
 校验：`bootweb.uImage` 为 Legacy uImage，load/entry = 0x8f000000，
 ARM64 Standalone，镜像名 `F7615MV30 BootWeb`，头/数据 CRC32 均有效。
+CI 现在同时产出 `bootweb-generic.uImage` 与 `bootweb-bench.uImage`。
 
-**CI 已通过**（`rodso/zte-bootweb-f7615mv30` run `48492572979`，commit `c22bd35`）：
+**CI 已通过**（`rodso/zte-bootweb-f7615mv30` run `48493858320`，commit `23f5876`），
+同时产出两个档位：
 
-| 项 | 值 |
-|---|---|
-| 总大小 / payload | 47276 B / 47212 B |
-| sha256 | `88214082dd534f9def7f877819aef602c312590e9068ec7e978efbc7b25f7355` |
-| header CRC / data CRC | `4b3911cb` / `740bd979` |
-| load / entry | `0x8f000000` |
-| os / arch / type / comp | 17 / 22 / 1 / 0 |
+| 项 | **通用版**（发布用 `bootweb.uImage`） | bench 版（`bootweb-bench.uImage`） |
+|---|---|---|
+| 恢复台 / DHCP | 192.168.1.1 / 开 | 192.168.0.250 / 关 |
+| 总大小 | 48028 B | 47276 B |
+| sha256 | `801b89a07b071a38ad7f413242363e3b83d4a482628127be16bd0adf809d8c41` | `1be1f3bb9069d13a8fc8968d476ae410af02c7d926a059c2f35303152cb69bba` |
+| header CRC / data CRC | `6bf0a056` / `389d2eb4` | `12097d51` / `244c3f3a` |
+| load / entry | 0x8f000000 | 0x8f000000 |
+| os / arch / type / comp | 17 / 22 / 1 / 0 | 17 / 22 / 1 / 0 |
+
+两个镜像的 header/data CRC、load/entry、入口字节（非 note 数据）以及恢复台 IP 都已由 CI
+校验；远端 Release 下载文件与 sha256sums 逐项 MATCH。
 
 > **重要修复（commit `83b2a14`）**：`aarch64-linux-gnu-ld` 默认插入的
 > `.note.gnu.build-id` 会被 `objcopy -O binary` 算进裸镜像头部，使入口指令
@@ -97,7 +122,8 @@ ARM64 Standalone，镜像名 `F7615MV30 BootWeb`，头/数据 CRC32 均有效。
 [BootWeb] Starting HTTP Recovery Server (http://192.168.0.250/)...
 ```
 
-确认 WPS（gpio1.14 / 全局 542，低有效）可进入恢复台。
+确认 WPS（gpio1.14 / 全局 542，低有效）可进入恢复台。此处 URL 是当时 bench 版；
+发布版会把这里显示成 `http://192.168.1.1/`（由 `BW_CONSOLE_URL` 编译期决定）。
 
 预编译产物见本仓库 [Releases](https://github.com/rodso/zte-bootweb-f7615mv30/releases)。注意 `all` 目标在
 `BOARD=f7615mv30` 下**只编译 bootweb.uImage**：ZX279131 的
@@ -247,7 +273,7 @@ U-Boot 的 ping 只发一轮、失败即返回；bootcmd 用 `;` 分隔，ping �
 |---|---|
 | 进入恢复台 | 开机 3 秒内按住 Reset 或 WPS；或 `zte-boot bootweb && reboot` |
 | 回到 OpenWrt | `zte-boot owrt && reboot`（恢复台里点「立即重启设备」也会自动复位 state） |
-| 打开恢复台 | 浏览器 `http://192.168.0.250/`（本机 192.168.0.205 静态，无需改网络） |
+| 打开恢复台 | 通用版：浏览器 `http://192.168.1.1/`（电脑设 DHCP 自动获取，会得到 192.168.1.100）；bench 版：`http://192.168.0.250/`（本机 192.168.0.205 静态） |
 | 刷固件 | 上传 `*-squashfs-sysupgrade.bin`；会拆出 `/kernel` 写 kernel 分区、`/root` 合成 UBI 写 ubi 分区 |
 | 分区备份 | 恢复台「全部分区备份下载」mtd0..mtd4 |
 | 升级 BootWeb | 恢复台「更新 BootWeb」上传新的 `bootweb.uImage`（8 项安全校验） |
@@ -256,7 +282,7 @@ U-Boot 的 ping 只发一轮、失败即返回；bootcmd 用 `;` 分隔，ping �
 
 - 物理按键进入需要**在开机 3 秒内按住** Reset（孔内按键）或 WPS；错过窗口请用 `zte-boot bootweb && reboot`。
 - 前面板 LED 是 16 位移位寄存器（未实测驱动），BootWeb 不点亮任何 LED，按键检测不依赖 LED。
-- 恢复台不提供 DHCP，电脑请保持/设置 192.168.0.x 静态地址。
+- 通用版恢复台提供 DHCP（下发 192.168.1.100/24，网关 192.168.1.1）；bench 版不提供 DHCP，电脑需设 192.168.0.x 静态。这是编译期差异，见「两种编译档位」。
 - 恢复台只在 1GbE 口可用；2.5G lan1 由 U-Boot 初始化，冷启动的 `ping` 不能删（见「关于 bootcmd 里的 ping」）。
 - 「重建 UBI」在本板上无意义（本来就是 233 MiB 单一 UBI 分区），保留但一般无需点击。
 - 改 `bootcmd` 属于引导级操作，务必先确认备份文件已生成，并保留 TTL 串口。
