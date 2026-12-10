@@ -28,14 +28,21 @@
 #define SYNTH_UBI_MAX_SIZE	(108UL * 1024 * 1024)
 
 /* ---------- GPIO / buttons / LEDs ----------
- * The F7615MV30 OEM DTB exposes no measured reset/WLAN/LED key GPIOs.
- * Recovery is entered through `zte-boot bootweb` (state flag), the RAM
- * magic, or a missing firmware image.  All GPIO helpers become no-ops. */
-#define BW_NO_BUTTONS		1
+ * MEASURED 2026-12-10 on real F7615MV30 hardware (sysfs gpio, base 512):
+ *   Reset (recessed pinhole) : gpio0.0  = global 512, active-low
+ *   WPS                      : gpio1.14 = global 542, active-low
+ * Encoding is (bank << 4 | pin) to match hw.c gpio_get()/gpio_set_output().
+ * Holding either for ~500 ms during the 3 s power-on window enters recovery.
+ * NOTE: GPIO_BTN_RESET is 0x00, so recovery_button_pressed() must use a
+ * boolean return (not "pin number, 0 = none") or a real Reset press is lost.
+ *
+ * Front-panel LEDs are a 16-bit serial shift register (gpio1.7/1.10/1.11,
+ * unverified); driving them as plain GPIO would corrupt the SR.  Keep all
+ * LED output as no-ops until an SR driver is ported. */
+#define GPIO_BTN_RESET		0x00U	/* gpio0.0  = global 512, RESET (measured) */
+#define GPIO_BTN_WLAN		0x1eU	/* gpio1.14 = global 542, WPS (measured) */
+#define GPIO_BTN_LED		0x1eU	/* alias WPS; no separate LED key on this board */
 #define BW_NO_LEDS		1
-#define GPIO_BTN_RESET		0
-#define GPIO_BTN_WLAN		0
-#define GPIO_BTN_LED		0
 #define GPIO_LED_POWER		0
 #define GPIO_LED_PON		0
 #define GPIO_LED_FAULT		0

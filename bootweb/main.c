@@ -46,33 +46,32 @@ int bootweb_main(int argc, char *const argv[])
 		zxbw_save_state(&st);
 		enter_web = 1;
 	} else {
-#if !defined(BOARD_F7615MV30)
-		/* 3000ms WiFi / LED / Reset button window (active-low GPIO 40/42/44) */
+		/* 3000ms button window. F7615MV30: Reset (gpio0.0) or WPS (gpio1.14),
+		 * active-low. F7610U: WiFi / LED / Reset (gpio40/42/44). */
 		uint64_t t0 = get_time_ms();
 		uint32_t low_ms = 0;
-		int pressed_btn = 0;
-		bprintf("[BootWeb] Hold WiFi / LED / Reset button within 3s for Web recovery...\n");
+		int pressed_btn = -1;
+		bprintf("[BootWeb] Hold Reset / WPS button within 3s for Web recovery...\n");
 		while ((get_time_ms() - t0) < 3000ULL) {
 			uint64_t elapsed = get_time_ms() - t0;
 			int btn = recovery_button_pressed();
 			led_set(GPIO_LED_FAULT, ((elapsed / 80ULL) & 1ULL) ? 1 : 0);
-			if (btn != 0) {
+			if (btn >= 0) {
 				low_ms += 10U;
 				pressed_btn = btn;
 				if (low_ms >= 50U) {
-					bprintf("[BootWeb] Button GPIO %d pressed -> entering Web recovery\n",
+					bprintf("[BootWeb] Button GPIO %d held -> entering Web recovery\n",
 						pressed_btn);
 					enter_web = 1;
 					break;
 				}
 			} else {
 				low_ms = 0;
-				pressed_btn = 0;
+				pressed_btn = -1;
 			}
 			mdelay(10);
 		}
 		led_set(GPIO_LED_FAULT, 0);
-#endif
 	}
 
 	if (enter_web) {

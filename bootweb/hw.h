@@ -191,7 +191,7 @@ int bsnprintf(char *buf, size_t sz, const char *fmt, ...);
 
 void gpio_init(void);
 int gpio_get(uint32_t pin);
-int recovery_button_pressed(void);
+int recovery_button_pressed(void); /* held button GPIO number, or -1 if none */
 void gpio_set_output(uint32_t pin, int high);
 void led_set(uint32_t pin, int on);
 void soc_reset(void);

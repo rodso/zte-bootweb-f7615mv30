@@ -325,11 +325,10 @@ int bsnprintf(char *buf, size_t sz, const char *fmt, ...)
 
 void gpio_init(void)
 {
-#if defined(BOARD_F7615MV30)
-	/* No measured key/LED GPIO on this board - recovery is entered via
-	 * `zte-boot bootweb` (state flag) or the RAM magic. */
-	return;
-#else
+	/* ZX279131/ZX279133 share the LSP0 GPIO register layout; enable the
+	 * GPIO bank clock and sample the measured buttons as active-low inputs.
+	 * LED pins are deliberately NOT touched on F7615MV30 (serial shift
+	 * register) - led_set()/gpio_set_output() remain no-ops there. */
 	static const uint32_t btns[3] = {
 		GPIO_BTN_RESET, GPIO_BTN_WLAN, GPIO_BTN_LED
 	};
@@ -341,7 +340,6 @@ void gpio_init(void)
 		uint32_t m = 1U << (btns[i] & 15U);
 		mmio_w32(GPIO_DIR(b), mmio_r32(GPIO_DIR(b)) & ~m);
 	}
-#endif
 }
 
 int gpio_get(uint32_t pin)
@@ -351,19 +349,17 @@ int gpio_get(uint32_t pin)
 	return (mmio_r32(GPIO_IN_VAL(b)) & m) ? 1 : 0;
 }
 
+/* Returns the GPIO number of a held recovery button, or -1 if none.
+ * -1 (not 0) is required because F7615MV30 Reset is gpio0.0 = 0. */
 int recovery_button_pressed(void)
 {
-#if defined(BOARD_F7615MV30)
-	return 0;
-#else
 	if (gpio_get(GPIO_BTN_RESET) == 0)
-		return GPIO_BTN_RESET;
+		return (int)GPIO_BTN_RESET;
 	if (gpio_get(GPIO_BTN_WLAN) == 0)
-		return GPIO_BTN_WLAN;
+		return (int)GPIO_BTN_WLAN;
 	if (gpio_get(GPIO_BTN_LED) == 0)
-		return GPIO_BTN_LED;
-	return 0;
-#endif
+		return (int)GPIO_BTN_LED;
+	return -1;
 }
 
 void gpio_set_output(uint32_t pin, int high)
