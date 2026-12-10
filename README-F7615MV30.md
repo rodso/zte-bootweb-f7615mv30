@@ -83,7 +83,7 @@ ARM64 Standalone，镜像名 `F7615MV30 BootWeb`，头/数据 CRC32 均有效。
 | load / entry | `0x8f000000` |
 | os / arch / type / comp | 17 / 22 / 1 / 0 |
 
-产物已放在 `F:/code/F7615/dist/f7615mv30-bootweb/`。注意 `all` 目标在
+预编译产物见本仓库 [Releases](../../releases)。注意 `all` 目标在
 `BOARD=f7615mv30` 下**只编译 bootweb.uImage**：ZX279131 的
 `ctl/zx_bootweb_ctl` 分区布局是硬编码的，对本板无用，本板用 `zte-boot`。
 
@@ -112,9 +112,20 @@ ARM64 Standalone，镜像名 `F7615MV30 BootWeb`，头/数据 CRC32 均有效。
 
 刷固件必然重启，而重启会立刻暴露坏 bootcmd，所以先修引导再刷机：
 
-1. 等带可写 mtd0 的新固件构建完成（`ZWRT F7615MV30 full build`）。
-2. 通过 TTL 串口进 U-Boot（重启后因 bootcmd 损坏本就会停在提示符），
-   用 TFTP 把 `bw-env-bootfix-only.bin` 写到 `0x280000`：
+1. 准备带可写 mtd0 的固件 `r0-f0fc774`（见
+   [rodso/f7615mv30-openwrt Releases](https://github.com/rodso/f7615mv30-openwrt/releases)）。
+2. 用 `tools/make_bootfix_env.py` **在你自己的设备上现场生成**
+   `bw-env-bootfix-only.bin`：
+   ```bash
+   # 通过 SSH 读取本机 /dev/mtd0（推荐）
+   python3 tools/make_bootfix_env.py --host 192.168.0.250
+   # 或用安装器 dry-run 已生成的 mtd0 备份
+   python3 tools/make_bootfix_env.py --mtd0 backups/mtd0_u-boot_<时间戳>.bin
+   ```
+   它会保留**你自己设备**的全部原 env，只把 bootcmd 换成完整值；
+   **不要使用别人生成的 env 块**（含对方设备的 MAC / 参数）。
+   然后通过 TTL 串口进 U-Boot（重启后因 bootcmd 损坏本就会停在提示符），
+   用 TFTP 把它写到 `0x280000`：
    ```
    tftp 0x82000000 bw-env-bootfix-only.bin
    nand erase 0x280000 0x20000

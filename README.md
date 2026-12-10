@@ -1,185 +1,158 @@
-# ZTE-BootWeb —  U-Boot 恢复台
+# ZTE-BootWeb — ZX279131 原版 + ZX279133 F7615MV30 移植版
 
-**ZTE-BootWeb** 是专为光猫 **ZTE **（主控 `ZX279131` 双核 Cortex-A53 @ 900 MHz，512 MiB DDR，256 MiB SPI-NAND）编写的**免拆机、裸机运行**极简引导器与 Web 恢复控制台（类 Breed / 网页不死 U-Boot 体验），以及配套的 Windows / Linux 免拆安装工具。
+[简体中文](#简体中文) | [English](#english)
 
-> 相关固件源码仓库：https://github.com/czghzh/openwrt
-
----
-
-## 界面预览
-
-### 1. Windows 一键刷机工具
-
-![ZTE F7610U / F4610U / F7610M0 Windows 一键刷机工具](docs/windows-flasher-ui.png)
-
-### 2. ZTE BootWeb 网页恢复台
-
-![ZTE BootWeb 恢复台](docs/bootweb-ui.jpg)
+> 一个**免拆机、裸机运行**的网页恢复台（类 Breed / 网页不死 U-Boot）。
+> 本仓库是 [czghzh/ZTE-BootWeb](https://github.com/czghzh/ZTE-BootWeb) 的 fork，
+> 在其原有 ZX279131 目标之外，新增 **ZTE ZXHN F7615MV30（ZX279133）** 支持。
+> 原版功能与代码完整保留，两个板型通过编译期的 `BOARD` 参数切换。
 
 ---
 
-## 核心特性
+<a id="简体中文"></a>
 
-1. **免拆安装、零变砖写保护**：
-   - 不替换原厂 RSA 校验链中的 `bootrom`（`mtd0`）与原厂 `u-boot` 代码主体（`mtd1[0..0xA0000)`），仅将约 `50 KiB` 的裸机 `bootweb.uImage` 写入空闲 `middleware`（`mtd6`）分区，并在 `mtd1+0xA0000` 环境变量区配置引导指令与 `.flags=bootcmd:sr` 保护锁护栏。
-   - 内核与闪存驱动内置物理块写保护白名单，严格禁止擦写 `mtd0`、`mtd1` 代码段、`mtd2`、`mtd3`（设备参数）、`mtd4`（Wi-Fi 校准）、`mtd5`（原厂配置）与 `mtd7`（原厂 `kernel1`）。
-2. **开箱即用四口千兆网页恢复台（`http://192.168.1.1/`）**：
-   - 裸机直接驱动 `ZX279131` 交换机 / PP DMA / MDIO（自动清除原厂 U-Boot 进入 `bootcmd` 前对 4 颗 PHY 设置的 `BMCR_PDOWN` 掉电标志），网线插入任意 LAN 口即可连接。
-   - 内置轻量 DHCP 服务（自动为电脑下发 `192.168.1.100/24`）及流式 HTTP / TCP 栈，支持浏览器直接上传大容量固件。
-3. **一键「重建 UBI」释放大空间 + 运行时设备树兼容**：
-   - 首次刷机前可在恢复台一键点击 **「重建 UBI」**，将原厂拆分的多段后端应用/数据分区整理为完整连续的 **201.5 MiB 大 UBI 分区**（可供 OpenWrt / PonWrt 获得 `175+ MiB` 可用用户空间）。
-   - 同时内置 **运行时 FIT-FDT 动态修补**：即使刷入按旧版 48 MiB 分区表打包的固件，BootWeb 也会在加载进内存引导时自动修补设备树分区的长度与节点，并重算外层 FIT 哈希（CRC32 + SHA-1）。
-4. **网页自升级与全部分区单独备份**：
-   - 内置 **「更新 BootWeb」** 卡片：上传新版 `bootweb.uImage` 时自动执行 8 项安全校验（体积范围、Legacy `uImage` 魔数、头/数据 CRC32、加载/入口地址 `0x8f000000`、ARM64 Standalone 类型与镜像标识），仅刷写恢复引导块并保留状态分区，支持一键重启直接体验新版。
-   - 内置 `mtd0` ~ `mtd12` 全部分区单独流式打包下载（含引导/校准分区 `mtd0`~`mtd6` 与原厂系统/插件分区 `mtd7`~`mtd12`），首次刷机及「重建 UBI」前可随时逐个下载保存本地备份。
+## 这是什么
 
----
+原项目给 **ZTE F7610U / F4610U / F7610M0**（主控 `ZX279131`）提供了一个约 50 KiB 的
+裸机程序：不替换 `bootrom` 和原厂 U-Boot 主体，只把恢复台写进闪存空闲区，
+再由 U-Boot `bootcmd` 拉起。它自带 PP/Switch/MDIO 网卡驱动与
+ARP/ICMP/DHCP/TCP/HTTP 协议栈，插上网线就能用浏览器备份分区、刷固件、自升级。
+
+**本 fork 新增的 F7615MV30 移植版**：把同一套裸机程序搬到 `ZX279133`，
+适配 5 分区 OpenWrt 布局、新的 U-Boot env 偏移、raw kernel + rootfs-only UBI 刷机逻辑，
+并把恢复台地址改成 `192.168.0.250`、**关闭 DHCP**（避免污染局域网 DNS/网关）。
+
+| 板型 | 主控 | 编译参数 | 恢复台 | 说明文档 |
+| --- | --- | --- | --- | --- |
+| F7610U / F4610U / F7610M0 | ZX279131 | `BOARD=f7610u`（默认） | `192.168.1.1`，带 DHCP | [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md) |
+| **F7615MV30** | **ZX279133** | **`BOARD=f7615mv30`** | **`192.168.0.250`，无 DHCP** | **[README-F7615MV30.md](README-F7615MV30.md)** |
+
+## ⚠️ 动手之前必读
+
+- **这不是通用固件**，只适用于上表所列板型与对应的分区布局。刷错板型、刷错分区会变砖。
+- 本程序**不替换** `bootrom` 与原厂 U-Boot 代码主体，保留原厂 RSA 校验链；
+  但会修改 U-Boot **环境变量** `bootcmd`（引导级操作），务必先备份、保留 TTL 串口。
+- 裸机驱动内置**物理块写保护白名单**：引导代码、`parameter tags`（Wi-Fi 校准 / MAC / SN）
+  等只读区不会被擦写。两个板型的白名单不同，由 `BOARD` 决定。
+- 首次操作请在恢复台里把**全部分区备份下载**到本地；安装器也会先整块备份 `u-boot` 分区。
+- F7615MV30 的 `u-boot` 分区必须在固件 DTS 中**去掉 `read-only`**，否则
+  `flash_erase` / `nandwrite` 会返回 EPERM。详见适配说明。
+- 本项目按 **GPL-2.0** 开源，刷机风险自负。
+
+## F7615MV30 快速开始
+
+```bash
+# 1) 编译（Ubuntu / Debian；也可用仓库自带 GitHub Actions）
+sudo apt install -y build-essential gcc-aarch64-linux-gnu python3
+make -C bootweb clean all BOARD=f7615mv30 CROSS_COMPILE=aarch64-linux-gnu-
+#   产物：bootweb/bootweb.uImage（Legacy uImage，load/entry 0x8f000000）
+
+# 2) 先干跑：只备份、只生成文件，不写设备
+python3 tools/install_f7615mv30.py --image bootweb/bootweb.uImage
+
+# 3) 确认无误后再真正安装（会写 mtd0 空闲块并改 bootcmd）
+python3 tools/install_f7615mv30.py --image bootweb/bootweb.uImage --apply
+
+# 4) 系统内随时进出恢复台
+ssh root@<device> 'zte-boot bootweb && reboot'   # 进恢复台
+ssh root@<device> 'zte-boot owrt && reboot'      # 回 OpenWrt
+```
+
+恢复台：`http://192.168.0.250/`，电脑需设 `192.168.0.x` 静态地址（**无 DHCP**），
+网线请插 **lan2 / lan3 / lan4（1GbE）**。
+
+> 2.5G `lan1` 由原厂 U-Boot 的私有 `outerphy` 通道初始化，裸机驱动够不到它；
+> 因此 `bootcmd` 里的 `ping` 前置不能删。它只是触发 U-Boot 网卡初始化，
+> **目标主机不需要真实存在**，换网段、交给别人用都不受影响。
+> 详见 [README-F7615MV30.md「关于 bootcmd 里的 ping」](README-F7615MV30.md)。
+
+完整移植说明（MMIO 对照、分区与写保护、state 布局、现场实测发现、
+建议操作顺序、回滚方式、已知限制）见 **[README-F7615MV30.md](README-F7615MV30.md)**。
+
+## 原 ZX279131 板型
+
+用法、界面预览、Windows 一键刷机工具、Telnet 安装脚本、技术原理与
+写保护范围，全部保留在 **[docs/UPSTREAM-README.md](docs/UPSTREAM-README.md)**。
 
 ## 目录结构
 
 ```text
-ZTE-BootWeb/
-├── Makefile                    # 顶层一键构建与打包入口
-├── docs/
-│   ├── bootweb-ui.jpg          # ZTE BootWeb 网页恢复台实拍截图
-│   └── windows-flasher-ui.png  # Windows 一键刷机工具界面截图
-├── bootweb/                    # AArch64 裸机恢复控制台与控制工具源码
-│   ├── start.S                 # 入口上下文保存、栈切换、BSS 清零、Cache/Timer 汇编原语
-│   ├── bootweb.ld              # 链接脚本（加载/运行基址 0x8f000000）
-│   ├── main.c                  # 引导控制、3 秒物理按键检测窗、FIT 加载跳转
-│   ├── hw.h / hw.c             # SPIFC SPI-NAND 驱动、GPIO/LED、UART0、CRC32/SHA-1、写保护白名单
-│   ├── ubi_flash.c             # UBI 扫描/合成、重建 UBI、FIT-FDT 动态修补、BootWeb 自升级
-│   ├── eth_httpd.c             # PP/Switch/MDIO 裸机网卡驱动 + ARP/ICMP/DHCP/TCP/HTTP 服务
-│   ├── webui.h                 # 恢复台单页 HTML/JS 界面
-│   ├── mkimage_standalone.py   # 生成带 64 字节 Legacy uImage 头的 bootweb.uImage
-│   ├── install_from_telnet.py  # Linux 下通过原厂 Telnet 免拆安装与分区备份脚本
-│   └── ctl/
-│       ├── zx_bootweb_ctl.c    # 设备端管理与安装工具（支持 OEM 与 PonWrt）
-│       └── zte-boot            # PonWrt 系统内快捷命令封装脚本
-└── windows-flasher/            # Windows / Linux 免拆高速推送安装器源码
-    ├── zx_recv.c               # 注入至光猫内存的零依赖 AArch64 TCP 文件接收器
-    ├── flasher_core.c / .h     # 核心安装流程（出站 TCP 推包，规避 Windows 防火墙入站拦截）
-    ├── win_main.c              # Windows 原生 Win32 GUI 客户端源码
-    ├── linux_cli.c             # Linux 命令行安装客户端源码
-    ├── gen_embed.py            # 将 bootweb.uImage / zx_bootweb_ctl / zx_recv 打包内嵌为 C 头文件
-    ├── flash-f7610u.ps1        # Windows 纯 PowerShell 备选安装脚本
-    ├── 一键刷机.bat            # Windows 一键启动脚本批处理
-    └── 使用说明.txt            # 打包随附的用户中文说明
+├── Makefile / bootweb/Makefile          # BOARD=f7610u | f7615mv30
+├── bootweb/
+│   ├── start.S / bootweb.ld             # AArch64 裸机入口，链接于 0x8f000000
+│   ├── hw.h / hw.c                     # SPIFC NAND、UART、GPIO、CRC/SHA1、写保护白名单
+│   │   └── board_f7615mv30.h           # 新增：F7615MV30 板级常量（分区/IP/state）
+│   ├── eth_httpd.c / webui.h           # 裸机网卡 + ARP/ICMP/DHCP/TCP/HTTP + 单页 WebUI
+│   ├── ubi_flash.c                     # UBI 扫描/合成/刷机；F7615MV30 走 raw kernel + UBI 分支
+│   ├── main.c                          # 启动门控、返回后继续原 bootcmd 链
+│   └── mkimage_standalone.py           # 生成 Legacy uImage（双 CRC）
+├── tools/
+│   ├── install_f7615mv30.py            # 新增：SSH 安装器（dry-run / --apply / --restore）
+│   └── zte-boot                        # 新增：设备端进出恢复台命令
+├── docs/UPSTREAM-README.md             # 原版 ZX279131 完整说明
+├── README-F7615MV30.md                 # 新增：F7615MV30 移植说明
+└── .github/workflows/build-bootweb.yml # 云端编译 + uImage 校验 + artifact
 ```
 
----
-
-## 使用方法
-
-### 第一步：免拆刷入 BootWeb 引导（约 20~25 秒）
-
-准备工作：
-1. 网线连接电脑与光猫任意 LAN 口（电脑网卡设为自动获取 IP，或手动配置 `192.168.1.100/24`）。
-2. 开启光猫原厂 Telnet（默认地址 `192.168.1.1:23`，默认账号 `root`，密码 `Zte521`）。
-
-> 本工具仅将 BootWeb 写入空闲 `mtd6` 并设置保护性 U-Boot 启动项，不刷写大固件，保留底层启动保护。
-
-#### 方式 A：Windows 一键刷机工具（推荐）
-
-从源码编出的发布压缩包 `dist/F7610U-BootWeb-Windows刷机工具.zip` 解压后：
-- **图形界面**：双击 `F7610U-BootWeb刷机工具.exe`，确认 IP/账号后点击 **「一键刷入 BootWeb 引导」**。
-- **脚本备选**（若安全软件拦截未签名 `.exe`）：双击 **`一键刷机.bat`** 按提示回车执行。
-
-安装完成后光猫会自动重启，约 **20~25 秒**后进入 BootWeb 恢复台（`http://192.168.1.1/`）。
-
-#### 方式 B：Linux 安装脚本
-
-先编译生成产物（见下文编译章节），再运行 Telnet 安装脚本（默认会先备份 `mtd1`~`mtd6` 至 `bootweb/backups/`，再安装并重启进入网页恢复台）：
+## 从源码编译与 CI
 
 ```bash
-python3 bootweb/install_from_telnet.py --host 192.168.1.1
+make -C bootweb clean all BOARD=f7615mv30 CROSS_COMPILE=aarch64-linux-gnu-
+# 原板型：make dist
 ```
 
-常用可选参数：`--port 23`、`--user root`、`--password Zte521`、`--skip-backup`、`--ubi <factory-ubi.bin>`、`--no-reboot`。
+`.github/workflows/build-bootweb.yml` 在 `push` 时自动用 `gcc-aarch64-linux-gnu` 编译，
+并校验 `bootweb.uImage` 的 magic、load/entry、`IH_OS_U_BOOT` / `IH_ARCH_ARM64` /
+`IH_TYPE_STANDALONE`、镜像名与头/数据 CRC32，然后上传 artifact。
+`BOARD=f7615mv30` 下 `all` 只构建 `bootweb.uImage`——原版 `ctl/zx_bootweb_ctl`
+的分区布局是硬编码 ZX279131 的，本板改用 `tools/zte-boot`。
+
+## 致谢与许可
+
+- 上游项目：[czghzh/ZTE-BootWeb](https://github.com/czghzh/ZTE-BootWeb)（GPL-2.0），
+  原始裸机恢复台、WebUI、Windows 刷机工具均出自该仓库。
+- F7615MV30 移植与相关文档：[rodso](https://github.com/rodso)。
+- 配套固件 / 源码：[rodso/f7615mv30-openwrt](https://github.com/rodso/f7615mv30-openwrt)、
+  [rodso/ZWRT](https://github.com/rodso/ZWRT)。
+
+本项目基于 **GNU GPL v2.0** 发布，详见 [LICENSE](LICENSE)。
+刷机有风险，操作前请备份并确认板型、分区布局与 U-Boot 版本。
 
 ---
 
-### 第二步：在 BootWeb 网页刷入系统固件
+<a id="english"></a>
 
-1. 在浏览器打开 **`http://192.168.1.1/`**（如首次安装完工具已自动弹出，可直接使用）。
-2. **【首次刷机必做】** 如需留存原厂系统各分区，请先在页面下方 **「全部分区备份下载」** 逐个下载 `mtd0` ~ `mtd12`（尤其是即将被合并覆盖的 `mtd8` ~ `mtd12`），再点击页面「刷入 OpenWrt」区域内的 **「重建 UBI」** 按钮并确认，等待约 5~10 秒至提示「重建 UBI 完成」（此后日常升级固件**无需**重复点击重建）。
-3. 点击文件选择框选取 OpenWrt 固件（支持 `*-squashfs-sysupgrade.bin` 或 `*-squashfs-factory-ubi.bin`），再点击 **「上传并刷入固件」**。
-4. 等待进度条走完并提示写入校验完成后，点击 **「立即重启设备」**，等待约 **55~65 秒**即可进入新系统。
+## English (brief)
 
-> **注意**：点击「重建 UBI」合并释放大空间后，原厂后端应用分区数据将被清空，设备变为纯粹的 **PonWrt 大空间单系统**（不再支持切回原厂系统）；但底层引导与 BootWeb 仍独立保护，如后续想彻底恢复原厂系统，可通过第一步备份好的 `mtd0`~`mtd6` 及原厂分区备份写回恢复。
+This is a fork of [czghzh/ZTE-BootWeb](https://github.com/czghzh/ZTE-BootWeb),
+a bare-metal AArch64 web recovery console (Breed-style "immortal U-Boot") for
+ZTE ONT/routers. It does **not** replace the bootrom or the vendor U-Boot body;
+it writes a ~50 KiB standalone `uImage` into a free flash area and hooks
+`bootcmd`, with a physical-block write-protection whitelist for calibration and
+boot partitions.
 
----
-
-### 第三步：日常如何再次进入 BootWeb 恢复台
-
-当系统正常运行时，随时可通过以下任意一种方式回到 `http://192.168.1.1/` 恢复页（约 **20~25 秒**就绪）：
-
-- **物理按键方式 1（推荐，免卡针）**：
-  先按住机身侧面的 **WiFi (WLAN) 键** 或 **LED 指示灯键** 再接通电源，等待约 **17 秒**看到红色故障灯（`LOS`/`FAULT`）高频快闪时松开手即可进入。
-- **物理按键方式 2（Reset 复位键）**：
-  原厂 U-Boot 在通电前几秒检测到 `Reset` 键会尝试 TFTP 拉取 `upgrade.bin` 而阻塞启动，因此使用 `Reset` 键时请**先通电等待 4~5 秒**（待电源绿灯亮起），再按住 `Reset` 键直至红灯快闪时松开。
-- **命令行方式**：
-  在 PonWrt SSH / 串口中执行：
-  ```sh
-  zte-boot bootweb && reboot
-  ```
-
----
-
-### 第四步：升级 BootWeb 自身
-
-- **网页端升级（推荐）**：进入 `http://192.168.1.1/`，在 **「更新 BootWeb」** 区域选择新版 `bootweb.uImage`（体积在 `4 KiB ~ 256 KiB` 之间），点击 **「上传并更新 BootWeb」**，提示校验写入成功后点击「立即重启设备」即可进入新版恢复台。
-- **PonWrt 命令行升级**：
-  ```sh
-  zx_bootweb_ctl update-bootweb /tmp/bootweb.uImage
-  ```
-
----
-
-## 从源码编译
-
-### 编译依赖（Ubuntu / Debian 示例）
+The original targets (ZX279131: F7610U / F4610U / F7610M0, console at
+`192.168.1.1` with DHCP) are preserved. This fork adds a **ZX279133
+F7615MV30** board profile (`BOARD=f7615mv30`): OpenWrt 5-partition layout,
+U-Boot env at `0x280000`, raw `kernel` partition + rootfs-only UBI flashing,
+and a console at `192.168.0.250` **with DHCP disabled** so it cannot pollute
+the LAN's DNS/gateway.
 
 ```bash
-sudo apt update
-sudo apt install -y build-essential python3 gcc-aarch64-linux-gnu gcc-mingw-w64-x86-64
+sudo apt install -y build-essential gcc-aarch64-linux-gnu python3
+make -C bootweb clean all BOARD=f7615mv30 CROSS_COMPILE=aarch64-linux-gnu-
+python3 tools/install_f7615mv30.py --image bootweb/bootweb.uImage          # dry run
+python3 tools/install_f7615mv30.py --image bootweb/bootweb.uImage --apply  # install
 ```
 
-### 一键编译与打包
+Full porting notes: [README-F7615MV30.md](README-F7615MV30.md).
+Original board guide: [docs/UPSTREAM-README.md](docs/UPSTREAM-README.md).
 
-在仓库根目录执行：
+**Note on `ping` in bootcmd**: the 2.5G RTL8226 PHY is only reachable through
+the vendor U-Boot's private `outerphy` path. A `ping` at boot is used purely to
+trigger that vendor `eth bring-up` (SerDes / outerphy init); the target host
+does **not** need to exist, and `;` (not `&&`) must be kept so a failed ping
+never aborts boot. Removing it breaks 2.5G after a cold boot.
 
-```bash
-make dist
-```
-
-构建完成后将在 `dist/` 目录下生成以下文件：
-- `dist/bootweb.uImage` —— BootWeb 裸机镜像（可用于网页自升级或命令行更新）
-- `dist/F7610U-BootWeb-Windows刷机工具.zip` —— Windows 一键刷机工具完整发布包
-- `dist/zx_bootweb_ctl` —— 设备端管理工具（静态链接，同时兼容原厂内核与 PonWrt）
-- `dist/zx_bootweb_ctl_ponwrt` —— PonWrt 系统精简版管理工具
-
-> 如需与 OpenWrt 工具链动态链接以进一步减小 `zx_bootweb_ctl_ponwrt` 体积，可在编译时指定 `LINUX_CC`：
-> ```bash
-> make -C bootweb clean all LINUX_CC=/path/to/aarch64-openwrt-linux-musl-gcc
-> ```
-
----
-
-## 技术原理与闪存写保护范围
-
-| 区域 / 分区 | 偏移范围 | 大小 | BootWeb 权限与用途 |
-| --- | --- | --- | --- |
-| `bootrom` | `0x00000000 .. 0x00020000` | 128 KiB | **严格只读**，硬件擦写函数拒绝访问（F7610U 为 `mtd0`，F7610M0 原厂为 `mtd13`） |
-| `u-boot` 代码段 (`mtd1`) | `0x00020000 .. 0x000C0000` | 640 KiB | **严格只读**，保留原厂安全引导主体 |
-| `u-boot` 环境变量 (`mtd1+0xA0000`) | `0x000C0000 .. 0x00100000` | 256 KiB | 仅配置 `bootcmd` 与 `.flags=bootcmd:sr` 护栏 |
-| `others` / `parameter-tags`(`parameter_tags`) / `wlan` / `usercfg` | `0x00100000 .. 0x00580000` | 4.5 MiB | **严格只读**，仅支持网页备份下载（含 Wi-Fi 校准与 MAC/SN） |
-| `middleware` / `middle` (`mtd6`) | `0x00580000 .. 0x00680000` | 1 MiB | 前 512 KiB 存 `bootweb.uImage`，后 512 KiB 存 `zxbw_state` 启动状态 |
-| `kernel1` (`mtd7`) | F7610U: `0x00680000 .. 0x03680000`<br>F7610M0: `0x00680000 .. 0x02980000` | 48 MiB / 35 MiB | **严格只读**，支持网页备份下载，保留不触碰 |
-| 统一 PonWrt UBI 区 | `0x03680000 .. 0x10000000` | 201.5 MiB | F7610U（13 分区 `mtd0~mtd12`）与 F7610M0（12 分区 `mtd0~mtd11`：`kernel2`/`osgi1`/`osgi2`/`plugin_data`）均支持重建 UBI 前逐个下载备份；点击「重建 UBI」后整段管理为单一连续 UBI（自动跳过硬件坏块） |
-
----
-
-## 开源协议与免责声明
-
-本项目基于 **GNU General Public License v2.0**（详见 [LICENSE](LICENSE)）开源发布。刷机存在一定风险，请在刷写任何固件或执行「重建 UBI」前务必先在网页恢复台下载保存全部分区备份；因个人操作不当造成的设备损坏需自行承担责任。
+Licensed under **GPL-2.0**. Flashing is at your own risk — back up all
+partitions and keep a TTL serial console attached.

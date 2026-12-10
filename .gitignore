@@ -7,6 +7,10 @@
 __pycache__/
 dist/
 bootweb/backups/
+backups/
+stage_*/
+*.mtd0
+mtd0_u-boot_*.bin
 bootweb/ctl/zx_bootweb_ctl
 bootweb/ctl/zx_bootweb_ctl_ponwrt
 windows-flasher/zx_recv
