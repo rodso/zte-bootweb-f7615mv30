@@ -83,7 +83,7 @@ ARM64 Standalone，镜像名 `F7615MV30 BootWeb`，头/数据 CRC32 均有效。
 | load / entry | `0x8f000000` |
 | os / arch / type / comp | 17 / 22 / 1 / 0 |
 
-预编译产物见本仓库 [Releases](../../releases)。注意 `all` 目标在
+预编译产物见本仓库 [Releases](https://github.com/rodso/zte-bootweb-f7615mv30/releases)。注意 `all` 目标在
 `BOARD=f7615mv30` 下**只编译 bootweb.uImage**：ZX279131 的
 `ctl/zx_bootweb_ctl` 分区布局是硬编码的，对本板无用，本板用 `zte-boot`。
 
