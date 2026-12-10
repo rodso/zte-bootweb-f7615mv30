@@ -1,7 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0 */
 #if defined(BOARD_F7615MV30)
-#define BOOTWEB_BADGE "ZX279133 F7615MV30 | 192.168.0.250"
-#define BOOTWEB_URL   "http://192.168.0.250/"
+/* Derive from the board profile so the web UI always points at the console
+ * IP actually in use (generic 192.168.1.1 or bench 192.168.0.250). */
+#define BOOTWEB_BADGE "ZX279133 F7615MV30 | " BW_CONSOLE_URL
+#define BOOTWEB_URL   BW_CONSOLE_URL
 #else
 #define BOOTWEB_BADGE "ZX279131 | 192.168.1.1"
 #define BOOTWEB_URL   "http://192.168.1.1/"

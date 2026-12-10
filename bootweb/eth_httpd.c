@@ -145,8 +145,12 @@ static uint32_t g_bmu_credit;
 
 static uint8_t g_mac[6];
 
+/* Other boards always run DHCP; the F7615MV30 board profile decides via
+ * BW_DHCP_ENABLE (generic = on, bench = off). */
+#ifndef BW_DHCP_ENABLE
+#define BW_DHCP_ENABLE	1
+#endif
 #if defined(BOARD_F7615MV30)
-/* Host PC stays 192.168.0.205 - never move it, never run DHCP. */
 #define IP_ADDR_1_1	BW_SERVER_IP
 #define IP_DHCP_CLIENT	BW_DHCP_CLIENT_IP
 #else
@@ -790,9 +794,10 @@ static void handle_icmp(int port, const uint8_t *eth_src, uint32_t src_ip,
 
 static void handle_dhcp(int port, const uint8_t *udp, uint32_t udp_len)
 {
-#if defined(BOARD_F7615MV30)
-	/* The host PC uses a static 192.168.0.205.  Answering DHCP here could
-	 * change its gateway/DNS, which is forbidden on this setup. */
+#if !BW_DHCP_ENABLE
+	/* Bench profile only: the host PC uses a static 192.168.0.205 and
+	 * must not have its gateway/DNS rewritten.  The generic/profile build
+	 * keeps DHCP on so a standalone device is plug-and-play. */
 	(void)port;
 	(void)udp;
 	(void)udp_len;

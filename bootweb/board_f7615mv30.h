@@ -11,7 +11,10 @@
  *   - FIT lives in the raw "kernel" partition, booted with #config-1
  *   - U-Boot env sits at 0x280000 (block 20), NOT at mtd1+0xA0000
  *   - BootWeb image + state live in free blocks of the u-boot partition
- *   - Recovery console is 192.168.0.250 (host PC stays 192.168.0.205)
+ *   - Recovery console network is selectable at build time:
+ *       default (generic, for anyone) : 192.168.1.1 + DHCP 192.168.1.100
+ *       -DBW_CONSOLE_BENCH (local dev): 192.168.0.250, DHCP off
+ *     See the "Recovery console network" block below.
  */
 #ifndef BOOTWEB_BOARD_F7615MV30_H
 #define BOOTWEB_BOARD_F7615MV30_H
@@ -101,11 +104,32 @@
 #define UBI_PART_MIN_GOOD	1500U
 #define UBI_DEFAULT_SEQ		0x5a584257U
 
-/* ---------- Recovery console network (host PC is 192.168.0.205) ---------- */
+/* ---------- Recovery console network ----------
+ * Two build-time profiles, same source tree:
+ *
+ *   GENERIC (default, BOARD=f7615mv30):
+ *       console 192.168.1.1, DHCP hands out 192.168.1.100.
+ *       This is the upstream ZTE-BootWeb convention: plug a PC into any
+ *       LAN port, set it to DHCP, open http://192.168.1.1/ - works for
+ *       anyone, any environment, no special host setup.  This is what a
+ *       released / standalone image must use.
+ *
+ *   BENCH (-DBW_CONSOLE_BENCH, i.e. make BOARD=f7615mv30 BENCH=1):
+ *       console 192.168.0.250, DHCP disabled.  Only for the local developer
+ *       bench where the host PC is pinned to 192.168.0.205 and must not be
+ *       moved or have its DNS/gateway rewritten.  Never ship this variant.
+ */
+#if defined(BW_CONSOLE_BENCH)
 #define BW_SERVER_IP		0xc0a800faU	/* 192.168.0.250 */
 #define BW_DHCP_CLIENT_IP	0xc0a80064U	/* 192.168.0.100 */
-#define BW_DHCP_ENABLE		0		/* never touch host networking */
+#define BW_DHCP_ENABLE		0
 #define BW_CONSOLE_URL		"http://192.168.0.250/"
+#else
+#define BW_SERVER_IP		0xc0a80101U	/* 192.168.1.1 */
+#define BW_DHCP_CLIENT_IP	0xc0a80164U	/* 192.168.1.100 */
+#define BW_DHCP_ENABLE		1
+#define BW_CONSOLE_URL		"http://192.168.1.1/"
+#endif
 
 /* ---------- BootWeb image identity ---------- */
 #define BOOTWEB_VERSION		"v2.0-f7615mv30"

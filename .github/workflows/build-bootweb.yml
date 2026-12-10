@@ -22,40 +22,55 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
               build-essential gcc-aarch64-linux-gnu python3
 
-      - name: Build BootWeb (F7615MV30 board profile)
+      - name: Build both console profiles (generic + bench)
         run: |
+          # Generic: 192.168.1.1 + DHCP (the released / standalone image).
           make -C bootweb clean all BOARD=f7615mv30 \
               CROSS_COMPILE=aarch64-linux-gnu-
-          ls -l bootweb/bootweb.uImage bootweb/bootweb.elf
+          cp bootweb/bootweb.uImage bootweb/bootweb-generic.uImage
+          cp bootweb/bootweb.bin    bootweb/bootweb-generic.bin
+          # Bench: 192.168.0.250, no DHCP (local dev only, never released).
+          make -C bootweb clean all BOARD=f7615mv30 BENCH=1 \
+              CROSS_COMPILE=aarch64-linux-gnu-
+          cp bootweb/bootweb.uImage bootweb/bootweb-bench.uImage
+          cp bootweb/bootweb.bin    bootweb/bootweb-bench.bin
+          ls -l bootweb/bootweb-*.uImage
 
-      - name: Validate the produced uImage
+      - name: Validate both uImages
         run: |
           python3 - <<'PY'
-          import struct, zlib, sys
-          d = open("bootweb/bootweb.uImage", "rb").read()
-          assert len(d) > 4096, "uImage too small"
-          (magic, hcrc, ts, size, load, ep, dcrc, os_, arch, typ, comp) = \
-              struct.unpack(">IIIIIIIBBBB", d[:32])
-          print("size   =", len(d))
-          print("magic  = %08x" % magic)
-          print("load   = %08x  ep = %08x" % (load, ep))
-          print("name   =", d[32:64].split(b"\0")[0].decode())
-          assert magic == 0x27051956
-          assert load == ep == 0x8f000000
-          assert os_ == 17 and arch == 22 and typ == 1 and comp == 0
-          assert d[32:64].split(b"\0")[0] == b"F7615MV30 BootWeb"
-          hdr = bytearray(d[:64]); hdr[4:8] = b"\0"*4
-          assert zlib.crc32(hdr) & 0xffffffff == hcrc, "header CRC"
-          assert zlib.crc32(d[64:]) & 0xffffffff == dcrc, "data CRC"
-          print("VALIDATION OK")
+          import struct, zlib
+          for name, ip, dhcp in [("generic", b"192.168.1.1", True),
+                                 ("bench",   b"192.168.0.250", False)]:
+              p = "bootweb/bootweb-%s.uImage" % name
+              d = open(p, "rb").read()
+              assert len(d) > 4096, "uImage too small"
+              (magic, hcrc, ts, size, load, ep, dcrc, os_, arch, typ, comp) = \
+                  struct.unpack(">IIIIIIIBBBB", d[:32])
+              print("%s: size=%d load=%08x name=%s" %
+                    (name, len(d), load, d[32:64].split(b"\0")[0].decode()))
+              assert magic == 0x27051956
+              assert load == ep == 0x8f000000
+              assert os_ == 17 and arch == 22 and typ == 1 and comp == 0
+              assert d[32:64].split(b"\0")[0] == b"F7615MV30 BootWeb"
+              hdr = bytearray(d[:64]); hdr[4:8] = b"\0"*4
+              assert zlib.crc32(hdr) & 0xffffffff == hcrc, "header CRC"
+              assert zlib.crc32(d[64:]) & 0xffffffff == dcrc, "data CRC"
+              # entry instruction must be a real adr (not a .note blob)
+              assert d[64:68][0] in (0x09, 0x89), "bad entry byte"
+              # console URL baked in must match the profile
+              assert ip in d[64:], "console IP %s missing" % ip.decode()
+          print("VALIDATION OK (both profiles)")
           PY
 
       - uses: actions/upload-artifact@v4
         with:
           name: bootweb-f7615mv30
           path: |
-            bootweb/bootweb.uImage
-            bootweb/bootweb.bin
+            bootweb/bootweb-generic.uImage
+            bootweb/bootweb-generic.bin
+            bootweb/bootweb-bench.uImage
+            bootweb/bootweb-bench.bin
             tools/zte-boot
             tools/install_f7615mv30.py
           if-no-files-found: error

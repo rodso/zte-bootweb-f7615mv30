@@ -2,9 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0
 """Install / uninstall ZTE-BootWeb on a ZX279133 F7615MV30.
 
-The board is already running ImmortalWrt (SSH at 192.168.0.250).  Unlike the
-F7610U installer (OEM telnet), this one works over SSH + the device's own
-mtd-utils and never touches the host PC network configuration.
+The board is already running ImmortalWrt (SSH at 192.168.1.1 by default;
+use --host to override, e.g. --host 192.168.0.250 on the local bench).
+Unlike the F7610U installer (OEM telnet), this one works over SSH + the
+device's own mtd-utils and never touches the host PC network configuration.
+
+Nothing here is tied to a fixed host PC address: the bootcmd ping target is
+configurable via --ping-target (default 192.168.1.1).  The ping only triggers
+U-Boot's 2.5G outerphy init and does not require that host to exist.
 
 What it writes, inside the 3 MiB "u-boot" partition:
 
@@ -28,7 +33,8 @@ import sys
 import zlib
 from datetime import datetime
 
-HOST = "192.168.0.250"          # device side; host PC stays 192.168.0.205
+HOST = "192.168.1.1"            # device default; override with --host
+PING_TARGET = "192.168.1.1"     # bootcmd outerphy trigger; need not be reachable
 ENV_OFF = 0x280000
 ENV_SIZE = 0x20000
 IMG_OFF = 0x200000
@@ -38,13 +44,16 @@ BLOCK = 0x20000
 ERASE_START = 0x200000
 ERASE_BLOCKS = 5                # blocks 16,17,18,19,20
 
-BOOTCMD = (
-    "ping 192.168.0.205; "
-    "nand read 0x8f000000 0x200000 0x40000; "
-    "bootm 0x8f000000; "
-    "mtd read kernel 0x88000000; "
-    "bootm 0x88000000#config-1"
-)
+def bootcmd(ping_target):
+    """bootcmd is positional: BootWeb links at 0x8f000000.  The leading ping
+    only kicks U-Boot's RTL8226 2.5G outerphy init; target need not be alive."""
+    return (
+        f"ping {ping_target}; "
+        "nand read 0x8f000000 0x200000 0x40000; "
+        "bootm 0x8f000000; "
+        "mtd read kernel 0x88000000; "
+        "bootm 0x88000000#config-1"
+    )
 
 ZXBW_STATE_MAGIC = 0x5742585A
 ZXBW_STATE_VERSION = 1
@@ -118,9 +127,9 @@ def build_env(kvs):
     return bytes(buf)
 
 
-def patched_env(kvs):
+def patched_env(kvs, ping_target=PING_TARGET):
     d = dict(kvs)
-    d[b"bootcmd"] = BOOTCMD.encode("utf-8")
+    d[b"bootcmd"] = bootcmd(ping_target).encode("utf-8")
     d[b"bootdelay"] = b"1"
     d[b".flags"] = b"bootcmd:sr"
     # Preserve everything else (ethact, ipaddr, serverip, mtdparts, ...).
@@ -163,7 +172,12 @@ def read_partition(host):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default=HOST)
+    ap.add_argument("--host", default=HOST,
+                    help="device SSH address (default 192.168.1.1; "
+                         "use 192.168.0.250 on the local bench)")
+    ap.add_argument("--ping-target", default=PING_TARGET,
+                    help="bootcmd ping target for 2.5G outerphy init "
+                         "(default 192.168.1.1; need not be reachable)")
     ap.add_argument("--image", default="dist/bootweb.uImage")
     ap.add_argument("--backup-dir", default="backups")
     ap.add_argument("--apply", action="store_true",
@@ -217,7 +231,7 @@ def main():
     print(f"[OK] bootweb.uImage {len(img)} bytes, "
           f"name={img[32:48].split(bytes([0]))[0].decode(errors='replace')!r}")
 
-    env_new = build_env(patched_env(kvs))
+    env_new = build_env(patched_env(kvs, args.ping_target))
     st_owrt = build_state(ZXBW_MODE_OWRT)
     st_web = build_state(ZXBW_MODE_BOOTWEB)
 
@@ -273,7 +287,8 @@ echo INSTALL_OK
         raise RuntimeError("readback mismatch - restore with --restore")
 
     print("\n[OK] BootWeb installed. Notes:")
-    print("  * Recovery console: http://192.168.0.250/ (host PC stays 192.168.0.205)")
+    print("  * Recovery console: http://192.168.1.1/ (generic build: set PC to")
+    print("    DHCP and it will get 192.168.1.100; bench build: 192.168.0.250).")
     print("  * Plug the cable into a 1GbE LAN port (lan2/lan3/lan4); the")
     print("    2.5G RTL8226 is initialised by U-Boot, not by the bare-metal driver.")
     print("  * First boot enters the recovery console (state.mode=bootweb).")

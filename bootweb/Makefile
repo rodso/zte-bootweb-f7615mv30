@@ -3,6 +3,11 @@ BOARD ?= f7610u
 
 ifeq ($(BOARD),f7615mv30)
 BOARD_CFLAGS := -DBOARD_F7615MV30
+# BENCH=1 -> 192.168.0.250 / no DHCP (local dev bench only, never released).
+# Default   -> 192.168.1.1   / DHCP on (generic, standalone use).
+ifeq ($(BENCH),1)
+BOARD_CFLAGS += -DBW_CONSOLE_BENCH
+endif
 UIMAGE_NAME  := F7615MV30 BootWeb
 # zx_bootweb_ctl is hardcoded to the ZX279131 partition layout and needs a
 # full cross libc; F7615MV30 uses tools/zte-boot instead, so don't build it.
