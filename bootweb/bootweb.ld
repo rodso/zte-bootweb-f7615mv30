@@ -40,4 +40,11 @@ SECTIONS
 	_stack_top = .;
 
 	_image_end = .;
+
+	/* GNU ld inserts .note.gnu.build-id ahead of .text.boot in the raw
+	 * binary when objcopy -O binary is used, which shifts every instruction
+	 * by the note length. bootm then jumps to 0x8f000000 and executes the
+	 * note bytes instead of _start -> Synchronous Abort. Discard all notes
+	 * so the first byte of bootweb.bin is always the reset vector. */
+	/DISCARD/ : { *(.note .note.*) }
 }
