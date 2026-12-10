@@ -73,15 +73,31 @@ make -C bootweb clean all BOARD=f7615mv30 CROSS_COMPILE=aarch64-linux-gnu-
 校验：`bootweb.uImage` 为 Legacy uImage，load/entry = 0x8f000000，
 ARM64 Standalone，镜像名 `F7615MV30 BootWeb`，头/数据 CRC32 均有效。
 
-**CI 已通过**（`rodso/zte-bootweb-f7615mv30` run `48329690234`，commit `10e099d`）：
+**CI 已通过**（`rodso/zte-bootweb-f7615mv30` run `48492572979`，commit `c22bd35`）：
 
 | 项 | 值 |
 |---|---|
-| 总大小 / payload | 46844 B / 46780 B |
-| sha256 | `b6d4f716cdd45666458fdac1f41f020c18530f3738cce40a8c62da5f2f9389f5` |
-| header CRC / data CRC | `fdf15452` / `df05c001` |
+| 总大小 / payload | 47276 B / 47212 B |
+| sha256 | `88214082dd534f9def7f877819aef602c312590e9068ec7e978efbc7b25f7355` |
+| header CRC / data CRC | `4b3911cb` / `740bd979` |
 | load / entry | `0x8f000000` |
 | os / arch / type / comp | 17 / 22 / 1 / 0 |
+
+> **重要修复（commit `83b2a14`）**：`aarch64-linux-gnu-ld` 默认插入的
+> `.note.gnu.build-id` 会被 `objcopy -O binary` 算进裸镜像头部，使入口指令
+> 整体后移 48 字节；`bootm` 跳到 `0x8f000000` 执行的是 note 数据，立即
+> `Synchronous Abort`。链接脚本已加 `/DISCARD/ : { *(.note .note.*) }`。
+> **此前 Release 中的旧版 uImage 刷进 flash 会崩，务必使用上表版本。**
+
+**真机验证（2026-12-10）**：TFTP 加载本镜像到 RAM 后 `bootm`，按住 WPS：
+
+```
+[BootWeb] Hold Reset / WPS button within 3s for Web recovery...
+[BootWeb] Button GPIO 30 held -> entering Web recovery
+[BootWeb] Starting HTTP Recovery Server (http://192.168.0.250/)...
+```
+
+确认 WPS（gpio1.14 / 全局 542，低有效）可进入恢复台。
 
 预编译产物见本仓库 [Releases](https://github.com/rodso/zte-bootweb-f7615mv30/releases)。注意 `all` 目标在
 `BOARD=f7615mv30` 下**只编译 bootweb.uImage**：ZX279131 的
