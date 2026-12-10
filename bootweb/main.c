@@ -52,7 +52,7 @@ int bootweb_main(int argc, char *const argv[])
 		uint32_t low_ms = 0;
 		int pressed_btn = -1;
 		bprintf("[BootWeb] Hold Reset / WPS button within 3s for Web recovery...\n");
-		while ((get_time_ms() - t0) < 12000ULL) {
+		while ((get_time_ms() - t0) < 3000ULL) {
 			uint64_t elapsed = get_time_ms() - t0;
 			int btn = recovery_button_pressed();
 			led_set(GPIO_LED_FAULT, ((elapsed / 80ULL) & 1ULL) ? 1 : 0);
