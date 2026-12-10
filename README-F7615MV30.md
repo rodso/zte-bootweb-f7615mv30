@@ -196,6 +196,20 @@ python3 tools/install_f7615mv30.py --image dist/bootweb.uImage --apply
 ssh root@192.168.0.250 reboot
 ```
 
+> **首次启动的坑**：安装器把 state 写成 `mode=2`（一次性进恢复台），而恢复台
+> 是**死循环**、没有退出路径。如果网线插在 2.5G 口（lan1）、或电脑不同网段，
+> 就既进不了网页也没法回 OpenWrt，只能断电。想先正常启动、之后靠按键进恢复台，
+> 安装完就把 state 改回正常模式（不要重启）：
+>
+> ```bash
+> ssh root@192.168.0.250 '
+>   flash_erase /dev/mtd0 0x260000 1 &&
+>   nandwrite -s 0x260000 -p /dev/mtd0 /usr/share/bootweb/state-owrt.bin &&
+>   sync'
+> # 回读确认 mode=0（前 12 字节 5a 58 42 57 01 00 00 00 00 00 00 00）
+> ssh root@192.168.0.250 'dd if=/dev/mtd0 bs=2048 skip=1216 count=1 | hexdump -C | head -1'
+> ```
+
 安装器会：
 1. 校验 `/proc/mtd` 是 F7615MV30 的 5 分区布局；
 2. 把整个 u-boot 分区备份到 `backups/mtd0_u-boot_<时间戳>.bin`；
