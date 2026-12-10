@@ -162,6 +162,33 @@ mtd read kernel 0x88000000; bootm 0x88000000#config-1
 `0x8f000000` 必须等于 uImage 的 load/entry 地址：裸机程序链接在
 `0x8f000000`（`bootweb.ld`），是位置相关的，U-Boot standalone 不会替它重定位。
 
+### 关于 bootcmd 里的 ping（换环境 / 交付给别人时）
+
+`ping 192.168.0.205` **不是联网检测，也不需要那台机器存在**。它的唯一作用是
+触发原厂 U-Boot 的 `eth bring-up`（`outerphy info init → xmac0 → uni serdes init`），
+把 RTL8226 的 SerDes 配成 2500BASE-X。这一步在发 ARP/ICMP **之前**就完成了，
+ping 通不通与结果无关。
+
+同系列 ZX279133 / RTL8226 板（D840N）的断电 A/B 实测：
+
+| 场景 | 结果 |
+|---|---|
+| bootcmd 含 ping | `1e:7580=0x9416`、`758d=0x801e`（送码）、`a434=0x1a1c`、carrier=1 / 2500 Mbps |
+| bootcmd 不含 ping | PHY 未初始化、无 carrier、2.5G 口不通 |
+| ping 目标可达 | 0.54 s |
+| ping 目标不可达 | `host ... is not alive`，0.99 s，PHY 照样初始化完毕 |
+
+U-Boot 的 ping 只发一轮、失败即返回；bootcmd 用 `;` 分隔，ping 返回非零
+**不会中断**后面的 `nand read / bootm`。因此：
+
+- 设备拿到任何网段、给任何人用，都**不需要**存在一台 `192.168.0.205`；
+  启动只多不到 1 秒，日志里出现 `host ... is not alive` 属正常。
+- **不要删掉 ping，也不要把 `;` 改成 `&&`**（后者会因 ping 失败中断启动）。
+- `ipaddr` / `serverip` 只影响 U-Boot 阶段的 ping / TFTP。日常启动不用管；
+  只有要在新环境用 U-Boot TFTP 恢复时，才按现场改这两个变量。
+- **未实测边界**：拔掉网线、或线只插在 1GbE 口时冷启动，U-Boot 是否仍完整
+  跑一遍 outerphy 初始化没有验证过。交付前建议现场断电冷启动实测一次。
+
 **回滚**：`python3 tools/install_f7615mv30.py --restore backups/mtd0_u-boot_xxx.bin --apply`
 （推荐，直接整块写回 mtd0）。注意 `.flags=bootcmd:sr` 中的 `r` 会阻止 U-Boot
 `setenv bootcmd` 修改该变量，所以在 U-Boot 里回滚要先用
@@ -182,6 +209,6 @@ mtd read kernel 0x88000000; bootm 0x88000000#config-1
 
 - 无物理按键进入方式（F7615MV30 的 OEM DTB 没有可测量的按键 GPIO），用 `zte-boot`。
 - 恢复台不提供 DHCP，电脑请保持/设置 192.168.0.x 静态地址。
-- 恢复台只在 1GbE 口可用；2.5G lan1 由 U-Boot 初始化，冷启动的 `ping` 不能删。
+- 恢复台只在 1GbE 口可用；2.5G lan1 由 U-Boot 初始化，冷启动的 `ping` 不能删（见「关于 bootcmd 里的 ping」）。
 - 「重建 UBI」在本板上无意义（本来就是 233 MiB 单一 UBI 分区），保留但一般无需点击。
 - 改 `bootcmd` 属于引导级操作，务必先确认备份文件已生成，并保留 TTL 串口。
